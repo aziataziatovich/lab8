@@ -90,3 +90,40 @@ class OAuthStrategy {
     return { Authorization: `Bearer ${this.accessToken}` };
   }
 }
+
+class RateLimiter {
+  constructor(maxRequests, windowMs) {
+    this.maxRequests = maxRequests;
+    this.windowMs = windowMs;
+    this.requests = [];
+  }
+
+  async throttle() {
+    const now = Date.now();
+    this.requests = this.requests.filter(t => now - t < this.windowMs);
+
+    if (this.requests.length >= this.maxRequests) {
+      const oldest = this.requests[0];
+      const waitMs = this.windowMs - (now - oldest);
+      await new Promise(resolve => setTimeout(resolve, waitMs));
+      return this.throttle();
+    }
+
+    this.requests.push(now);
+  }
+}
+
+class RateLimitedProxy extends AuthProxy {
+  constructor(baseUrl, options = {}) {
+    super(baseUrl, options);
+    this.rateLimiter = new RateLimiter(
+      options.maxRequests || 10,
+      options.windowMs || 1000
+    );
+  }
+
+  async request(path, options = {}) {
+    await this.rateLimiter.throttle();
+    return super.request(path, options);
+  }
+}
