@@ -36,3 +36,57 @@ class AuthProxy {
     });
   }
 }
+
+class ApiKeyStrategy {
+  constructor(apiKey, headerName = "X-API-Key") {
+    this.apiKey = apiKey;
+    this.headerName = headerName;
+  }
+
+  async getHeaders() {
+    return { [this.headerName]: this.apiKey };
+  }
+}
+
+class JwtStrategy {
+  constructor(token) {
+    this.token = token;
+  }
+
+  async getHeaders() {
+    return { Authorization: `Bearer ${this.token}` };
+  }
+}
+
+class OAuthStrategy {
+  constructor(clientId, clientSecret, tokenUrl) {
+    this.clientId = clientId;
+    this.clientSecret = clientSecret;
+    this.tokenUrl = tokenUrl;
+    this.accessToken = null;
+    this.expiresAt = null;
+  }
+
+  async fetchToken() {
+    const response = await fetch(this.tokenUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: this.clientId,
+        client_secret: this.clientSecret
+      })
+    });
+
+    const data = await response.json();
+    this.accessToken = data.access_token;
+    this.expiresAt = Date.now() + data.expires_in * 1000;
+  }
+
+  async getHeaders() {
+    if (!this.accessToken || Date.now() >= this.expiresAt) {
+      await this.fetchToken();
+    }
+    return { Authorization: `Bearer ${this.accessToken}` };
+  }
+}
