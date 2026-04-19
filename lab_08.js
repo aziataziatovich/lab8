@@ -127,3 +127,57 @@ class RateLimitedProxy extends AuthProxy {
     return super.request(path, options);
   }
 }
+
+class LoggingProxy extends RateLimitedProxy {
+  constructor(baseUrl, options = {}) {
+    super(baseUrl, options);
+    this.logs = [];
+  }
+
+  async request(path, options = {}) {
+    const start = Date.now();
+    const entry = {
+      path,
+      method: options.method || "GET",
+      timestamp: new Date().toISOString()
+    };
+
+    try {
+      const result = await super.request(path, options);
+      entry.status = "success";
+      entry.duration = Date.now() - start;
+      this.logs.push(entry);
+      return result;
+    } catch (err) {
+      entry.status = "error";
+      entry.error = err.message;
+      entry.duration = Date.now() - start;
+      this.logs.push(entry);
+      throw err;
+    }
+  }
+
+  setStrategy(strategy) {
+    this.strategy = strategy;
+  }
+
+  getLogs() {
+    return this.logs;
+  }
+}
+
+const proxy = new LoggingProxy("https://api.example.com", {
+  maxRequests: 5,
+  windowMs: 1000
+});
+
+proxy.setStrategy(new ApiKeyStrategy("my-secret-key"));
+proxy.get("/users").then(data => console.log(data)).catch(err => console.log(err.message));
+
+proxy.setStrategy(new JwtStrategy("my.jwt.token"));
+proxy.get("/profile").then(data => console.log(data)).catch(err => console.log(err.message));
+
+proxy.setStrategy(new OAuthStrategy("client_id", "client_secret", "https://auth.example.com/token"));
+proxy.get("/orders").then(data => console.log(data)).catch(err => console.log(err.message));
+
+setTimeout(() => console.log(proxy.getLogs()), 2000);
